@@ -23,12 +23,12 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.14"
+          python-version: "3.15"
           check-latest: true
       - name: Setup databases
         run: |
           pip install .
-          pip install mysqlclient psycopg2-binary SQLAlchemy
+          pip install mysqlclient psycopg2-binary setuptools SQLAlchemy
 
       - name: Run tests
         run: python tests/sql.py
