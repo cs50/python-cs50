@@ -174,6 +174,7 @@ class SQL(object):
             "CREATE VIEW",
             "DELETE",
             "INSERT",
+            "PRAGMA",
             "SELECT",
             "START",
             "UPDATE",
@@ -184,6 +185,9 @@ class SQL(object):
         command = next(
             (cmd for cmd in commands if full_statement.startswith(cmd)), None
         )
+        # sqlparse does not tag SQLite PRAGMA as a Keyword token
+        if command is None and re.match(r"^PRAGMA\b", str(statements[0]).lstrip(), re.IGNORECASE):
+            command = "PRAGMA"
 
         # Flatten statement
         tokens = list(statements[0].flatten())
@@ -382,11 +386,15 @@ class SQL(object):
                 if command in ["BEGIN", "START", "VACUUM"]:  # cannot VACUUM from within a transaction
                     self._autocommit = False
 
-                # Execute statement
-                if self._autocommit:
+                # Execute statement (do not wrap PRAGMA in BEGIN/COMMIT: SQLite
+                # rejects COMMIT while a row-returning PRAGMA cursor is open,
+                # forbids certain PRAGMAs like journal_mode inside transactions,
+                # and silently ignores others such as foreign_keys)
+                wrap_transaction = self._autocommit and command != "PRAGMA"
+                if wrap_transaction:
                     connection.execute(sqlalchemy.text("BEGIN"))
                 result = connection.execute(sqlalchemy.text(statement))
-                if self._autocommit:
+                if wrap_transaction:
                     connection.execute(sqlalchemy.text("COMMIT"))
 
                 # Check for end of transaction
@@ -396,8 +404,8 @@ class SQL(object):
                 # Return value
                 ret = True
 
-                # If SELECT, return result set as list of dict objects
-                if command == "SELECT":
+                # If SELECT (or a row-returning PRAGMA), return result set as list of dict objects
+                if command == "SELECT" or (command == "PRAGMA" and result.returns_rows):
                     # Coerce types
                     rows = [dict(row) for row in result.mappings().all()]
                     for row in rows:
