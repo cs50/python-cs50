@@ -135,7 +135,6 @@ class SQL(object):
 
         # Lazily import
         import decimal
-        import re
         import sqlalchemy
         import sqlparse
         import termcolor
@@ -320,22 +319,6 @@ class SQL(object):
                     )
                 )
 
-        # For SQL statements where a colon is required verbatim, as within an inline string, use a backslash to escape
-        # https://docs.sqlalchemy.org/en/13/core/sqlelement.html?highlight=text#sqlalchemy.sql.expression.text
-        for index, token in enumerate(tokens):
-            # In string literal
-            # https://www.sqlite.org/lang_keywords.html
-            if token.ttype in [
-                sqlparse.tokens.Literal.String,
-                sqlparse.tokens.Literal.String.Single,
-            ]:
-                token.value = re.sub(r"(^'|\s+):", r"\1\:", token.value)
-
-            # In identifier
-            # https://www.sqlite.org/lang_keywords.html
-            elif token.ttype == sqlparse.tokens.Literal.String.Symbol:
-                token.value = re.sub(r'(^"|\s+):', r"\1\:", token.value)
-
         # Join tokens into statement
         statement = "".join([str(token) for token in tokens])
 
@@ -385,7 +368,8 @@ class SQL(object):
                 # Execute statement
                 if self._autocommit:
                     connection.execute(sqlalchemy.text("BEGIN"))
-                result = connection.execute(sqlalchemy.text(statement))
+                # Execute statement verbatim, since sqlalchemy.text would interpret colons (and backslashes before them) in strings
+                result = connection.exec_driver_sql(statement)
                 if self._autocommit:
                     connection.execute(sqlalchemy.text("COMMIT"))
 
