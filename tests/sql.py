@@ -107,6 +107,16 @@ class SQLTests(unittest.TestCase):
         self.assertEqual(self.db.execute("SELECT val FROM cs50 WHERE val = ':bar :baz'"), [{"val": ":bar :baz"}])
         self.assertEqual(self.db.execute("SELECT val FROM cs50 WHERE val = '  :bar :baz'"), [{"val": "  :bar :baz"}])
 
+    def test_string_with_colon_round_trips(self):
+        vals = ["(:foo", ">:D", "http://foo:80/", '":foo"', "foo ::bar", "::", "foo\\:bar", "foo\\:"]
+        for val in vals:
+            # Backslash is itself an escape character in MySQL's string literals
+            if "\\" in val and self.db._engine.url.get_backend_name() == "mysql":
+                continue
+            id = self.db.execute("INSERT INTO cs50(val) VALUES(?)", val)
+            self.assertEqual(self.db.execute("SELECT val FROM cs50 WHERE id = ?", id), [{"val": val}])
+            self.assertEqual(self.db.execute("SELECT val FROM cs50 WHERE val IN (?)", [val]), [{"val": val}])
+
     def test_blob(self):
         rows = [
             {"id": 1, "bin": b"\0"},
